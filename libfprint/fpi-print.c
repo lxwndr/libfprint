@@ -24,6 +24,7 @@
 #include "fp-print-private.h"
 #include "fpi-device.h"
 #include "fpi-compat.h"
+#include "sigfm/sigfm.h"
 
 /**
  * SECTION: fpi-print
@@ -46,11 +47,14 @@
 void
 fpi_print_add_print (FpPrint *print, FpPrint *add)
 {
-  g_return_if_fail (print->type == FPI_PRINT_NBIS);
-  g_return_if_fail (add->type == FPI_PRINT_NBIS);
+  g_return_if_fail (print->type == FPI_PRINT_NBIS || print->type == FPI_PRINT_SIGFM);
+  g_return_if_fail (add->type == print->type);
+  g_return_if_fail (add->prints->len == 1);
 
-  g_assert (add->prints->len == 1);
-  g_ptr_array_add (print->prints, g_memdup2 (add->prints->pdata[0], sizeof (struct xyt_struct)));
+  if (print->type == FPI_PRINT_NBIS)
+    g_ptr_array_add (print->prints, g_memdup2 (add->prints->pdata[0], sizeof (struct xyt_struct)));
+  else
+    g_ptr_array_add (print->prints, sigfm_copy_info (add->prints->pdata[0]));
 }
 
 /**
@@ -71,10 +75,11 @@ fpi_print_set_type (FpPrint     *print,
   g_return_if_fail (print->type == FPI_PRINT_UNDEFINED);
 
   print->type = type;
-  if (print->type == FPI_PRINT_NBIS)
+  if (print->type == FPI_PRINT_NBIS || print->type == FPI_PRINT_SIGFM)
     {
       g_assert_null (print->prints);
-      print->prints = g_ptr_array_new_with_free_func (g_free);
+      print->prints = g_ptr_array_new_with_free_func (
+        print->type == FPI_PRINT_NBIS ? g_free : (GDestroyNotify) sigfm_free_info);
     }
   g_object_notify (G_OBJECT (print), "fpi-type");
 }
@@ -243,6 +248,59 @@ fpi_print_bz3_match (FpPrint *template, FpPrint *print, gint bz3_threshold, GErr
       fp_dbg ("score %d/%d", score, bz3_threshold);
 
       if (score >= bz3_threshold)
+        return FPI_MATCH_SUCCESS;
+    }
+
+  return FPI_MATCH_FAIL;
+}
+
+
+/**
+ * fpi_print_sigfm_match:
+ * @template: A #FpPrint containing one or more SIGFM prints
+ * @print: A newly scanned SIGFM print to test
+ * @score_threshold: Minimum SIGFM match score
+ * @error: Return location for error
+ *
+ * Matches a newly scanned print against the enrolled templates.
+ */
+FpiMatchResult
+fpi_print_sigfm_match (FpPrint *template,
+                       FpPrint *print,
+                       gint score_threshold,
+                       GError **error)
+{
+  SigfmImgInfo *against;
+
+  if (template->type != FPI_PRINT_SIGFM || print->type != FPI_PRINT_SIGFM)
+    {
+      *error = fpi_device_error_new_msg (FP_DEVICE_ERROR_NOT_SUPPORTED,
+                                         "SIGFM matching requires SIGFM print data");
+      return FPI_MATCH_ERROR;
+    }
+
+  if (print->prints->len != 1 || template->prints->len == 0)
+    {
+      *error = fpi_device_error_new_msg (FP_DEVICE_ERROR_DATA_INVALID,
+                                         "Invalid number of SIGFM templates");
+      return FPI_MATCH_ERROR;
+    }
+
+  against = g_ptr_array_index (print->prints, 0);
+  for (guint i = 0; i < template->prints->len; i++)
+    {
+      SigfmImgInfo *enrolled = g_ptr_array_index (template->prints, i);
+      gint score = sigfm_match_score (against, enrolled);
+
+      if (score < 0)
+        {
+          *error = fpi_device_error_new_msg (FP_DEVICE_ERROR_DATA_INVALID,
+                                             "SIGFM matching failed");
+          return FPI_MATCH_ERROR;
+        }
+
+      fp_dbg ("SIGFM score %d/%d", score, score_threshold);
+      if (score >= score_threshold)
         return FPI_MATCH_SUCCESS;
     }
 
