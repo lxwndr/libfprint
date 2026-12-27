@@ -505,7 +505,7 @@ fpi_image_device_image_captured (FpImageDevice *self, FpImage *image)
 
   if (priv->algorithm == FPI_PRINT_SIGFM)
     {
-      fp_image_extract_sigfm_info (image,
+      fpi_image_extract_sigfm_info (image,
                                    fpi_device_get_cancellable (FP_DEVICE (self)),
                                    fpi_image_device_minutiae_detected,
                                    self);
