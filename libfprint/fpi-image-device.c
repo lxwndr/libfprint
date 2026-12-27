@@ -276,7 +276,7 @@ fpi_image_device_minutiae_detected (GObject *source_object, GAsyncResult *res, g
   if (!error)
     {
       print = fp_print_new (device);
-      fpi_print_set_type (print, FPI_PRINT_NBIS);
+      fpi_print_set_type (print, priv->algorithm);
       if (!fpi_print_add_from_image (print, image, &error))
         {
           g_clear_object (&print);
@@ -322,8 +322,10 @@ fpi_image_device_minutiae_detected (GObject *source_object, GAsyncResult *res, g
       FpiMatchResult result;
 
       fpi_device_get_verify_data (device, &template);
-      if (print)
+      if (print && priv->algorithm == FPI_PRINT_NBIS)
         result = fpi_print_bz3_match (template, print, priv->bz3_threshold, &error);
+      else if (print && priv->algorithm == FPI_PRINT_SIGFM)
+        result = fpi_print_sigfm_match (template, print, priv->bz3_threshold, &error);
       else
         result = FPI_MATCH_ERROR;
 
@@ -343,7 +345,14 @@ fpi_image_device_minutiae_detected (GObject *source_object, GAsyncResult *res, g
         {
           FpPrint *template = g_ptr_array_index (templates, i);
 
-          if (fpi_print_bz3_match (template, print, priv->bz3_threshold, &error) == FPI_MATCH_SUCCESS)
+          FpiMatchResult match_result;
+
+          if (priv->algorithm == FPI_PRINT_NBIS)
+            match_result = fpi_print_bz3_match (template, print, priv->bz3_threshold, &error);
+          else
+            match_result = fpi_print_sigfm_match (template, print, priv->bz3_threshold, &error);
+
+          if (match_result == FPI_MATCH_SUCCESS)
             {
               result = template;
               break;
@@ -494,12 +503,21 @@ fpi_image_device_image_captured (FpImageDevice *self, FpImage *image)
 
   priv->minutiae_scan_active = TRUE;
 
-  /* XXX: We also detect minutiae in capture mode, we solely do this
-   *      to normalize the image which will happen as a by-product. */
-  fp_image_detect_minutiae (image,
-                            fpi_device_get_cancellable (FP_DEVICE (self)),
-                            fpi_image_device_minutiae_detected,
-                            self);
+  if (priv->algorithm == FPI_PRINT_SIGFM)
+    {
+      fp_image_extract_sigfm_info (image,
+                                   fpi_device_get_cancellable (FP_DEVICE (self)),
+                                   fpi_image_device_minutiae_detected,
+                                   self);
+    }
+  else
+    {
+      /* Detect minutiae and normalize the image. */
+      fp_image_detect_minutiae (image,
+                                fpi_device_get_cancellable (FP_DEVICE (self)),
+                                fpi_image_device_minutiae_detected,
+                                self);
+    }
 
   /* XXX: This is wrong if we add support for raw capture mode. */
   fp_image_device_change_state (self, FPI_IMAGE_DEVICE_STATE_AWAIT_FINGER_OFF);
