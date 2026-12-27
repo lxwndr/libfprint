@@ -21,6 +21,7 @@
 #include "fpi-log.h"
 
 #include "fp-image-device-private.h"
+#include "fpi-image.h"
 #include "fp-image-device.h"
 
 /**
