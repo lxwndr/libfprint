@@ -16,6 +16,10 @@
 #include "opencv2/features2d.hpp"
 #include "opencv2/imgcodecs.hpp"
 #include <algorithm>
+#include <cmath>
+#include <memory>
+#include <set>
+#include <tuple>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
