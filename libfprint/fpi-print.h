@@ -16,6 +16,7 @@ typedef enum {
   FPI_PRINT_UNDEFINED = 0,
   FPI_PRINT_RAW,
   FPI_PRINT_NBIS,
+  FPI_PRINT_SIGFM,
 } FpiPrintType;
 
 /**
@@ -41,6 +42,11 @@ void     fpi_print_set_device_stored (FpPrint *print,
 gboolean fpi_print_add_from_image (FpPrint *print,
                                    FpImage *image,
                                    GError **error);
+
+FpiMatchResult fpi_print_sigfm_match (FpPrint *template,
+                                      FpPrint *print,
+                                      gint score_threshold,
+                                      GError **error);
 
 FpiMatchResult fpi_print_bz3_match (FpPrint *temp,
                                     FpPrint *print,
