@@ -21,6 +21,7 @@
 #define FP_COMPONENT "print"
 
 #include "fp-print-private.h"
+#include "sigfm/sigfm.h"
 #include "fpi-compat.h"
 #include "fpi-log.h"
 
@@ -658,6 +659,7 @@ fp_print_serialize (FpPrint *print,
   g_autoptr(GVariant) result = NULL;
   GVariantBuilder builder = G_VARIANT_BUILDER_INIT (FPI_PRINT_VARIANT_TYPE);
   gsize len;
+  GPtrArray *to_free = NULL;
 
   g_assert (data);
   g_assert (length);
@@ -714,6 +716,39 @@ fp_print_serialize (FpPrint *print,
       g_variant_builder_close (&nested);
       g_variant_builder_add (&builder, "v", g_variant_builder_end (&nested));
     }
+  else if (print->type == FPI_PRINT_SIGFM)
+    {
+      to_free = g_ptr_array_new_with_free_func (g_free);
+      GVariantBuilder nested = G_VARIANT_BUILDER_INIT (G_VARIANT_TYPE ("(a(ay))"));
+
+      g_variant_builder_open (&nested, G_VARIANT_TYPE ("a(ay)"));
+      for (guint i = 0; i < print->prints->len; i++)
+        {
+          SigfmImgInfo *info = g_ptr_array_index (print->prints, i);
+          gint serialized_len = 0;
+          guchar *serialized = sigfm_serialize_binary (info, &serialized_len);
+
+          if (!serialized || serialized_len <= 0)
+            {
+              g_clear_pointer (&serialized, g_free);
+              g_ptr_array_unref (to_free);
+              g_set_error (error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
+                           "Could not serialize SIGFM print data");
+              return FALSE;
+            }
+
+          g_variant_builder_open (&nested, G_VARIANT_TYPE ("(ay)"));
+          g_variant_builder_add_value (&nested,
+                                       g_variant_new_fixed_array (G_VARIANT_TYPE_BYTE,
+                                                                  serialized,
+                                                                  serialized_len,
+                                                                  sizeof (guchar)));
+          g_variant_builder_close (&nested);
+          g_ptr_array_add (to_free, serialized);
+        }
+      g_variant_builder_close (&nested);
+      g_variant_builder_add (&builder, "v", g_variant_builder_end (&nested));
+    }
   else
     {
       g_variant_builder_add (&builder, "v", g_variant_new_variant (print->data));
@@ -741,6 +776,7 @@ fp_print_serialize (FpPrint *print,
 
   g_variant_get_data (result);
   g_variant_store (result, (*data) + 3);
+  g_clear_pointer (&to_free, g_ptr_array_unref);
 
   return TRUE;
 }
@@ -868,6 +904,38 @@ fp_print_deserialize (const guchar *data,
           memcpy (xyt->thetacol, thetacol, sizeof (xcol[0]) * xlen);
 
           g_ptr_array_add (result->prints, g_steal_pointer (&xyt));
+        }
+    }
+  else if (type == FPI_PRINT_SIGFM)
+    {
+      g_autoptr(GVariant) prints = g_variant_get_child_value (print_data, 0);
+
+      result = g_object_new (FP_TYPE_PRINT,
+                             "driver", driver,
+                             "device-id", device_id,
+                             "device-stored", device_stored,
+                             NULL);
+      g_object_ref_sink (result);
+      fpi_print_set_type (result, FPI_PRINT_SIGFM);
+
+      for (guint i = 0; i < g_variant_n_children (prints); i++)
+        {
+          g_autoptr(GVariant) tuple = g_variant_get_child_value (prints, i);
+          g_autoptr(GVariant) bytes_value = g_variant_get_child_value (tuple, 0);
+          gsize bytes_len = 0;
+          const guchar *serialized = g_variant_get_fixed_array (bytes_value,
+                                                                 &bytes_len,
+                                                                 sizeof (guchar));
+          SigfmImgInfo *info;
+
+          if (!serialized || bytes_len == 0 || bytes_len > G_MAXINT)
+            goto invalid_format;
+
+          info = sigfm_deserialize_binary (serialized, (gint) bytes_len);
+          if (!info)
+            goto invalid_format;
+
+          g_ptr_array_add (result->prints, info);
         }
     }
   else if (type == FPI_PRINT_RAW)
