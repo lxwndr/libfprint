@@ -54,21 +54,23 @@ jobs:
         run: |
           dpkg-buildpackage -b -us -uc -j"$(nproc)"
 
-      - name: Check generated packages
+      - name: Keep only the runtime package
         run: |
           set -eu
           mkdir -p artifacts
-          cp ../*.deb artifacts/
-          ls -lh artifacts/*.deb
-          for package in artifacts/*.deb; do
-            dpkg-deb --info "$package"
-            dpkg-deb --contents "$package"
-          done
+          package=$(find .. -maxdepth 1 -type f -name 'libfprint-2-2_*_amd64.deb' -print -quit)
+          test -n "$package"
+          cp "$package" artifacts/
+          find .. -maxdepth 1 -type f -name '*.deb' ! -name "$(basename "$package")" -delete
+          test "$(find artifacts -maxdepth 1 -type f -name '*.deb' | wc -l)" -eq 1
+          dpkg-deb --info "artifacts/$(basename "$package")"
+          dpkg-deb --contents "artifacts/$(basename "$package")"
+          ls -lh artifacts/
 
-      - name: Upload packages
+      - name: Upload runtime package
         uses: actions/upload-artifact@v6
         with:
           name: libfprint-cs9711-deepin25-amd64
-          path: artifacts/*.deb
+          path: artifacts/libfprint-2-2_*_amd64.deb
           if-no-files-found: error
           retention-days: 30
