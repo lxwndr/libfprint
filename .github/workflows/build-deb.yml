@@ -1,0 +1,46 @@
+name: Build libfprint Debian packages
+
+on:
+  push:
+    branches:
+      - cs9711-deepin
+    paths:
+      - '.github/workflows/build-deb.yml'
+      - 'debian/**'
+      - 'libfprint/**'
+      - 'meson.build'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates build-essential devscripts equivs fakeroot git
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install package build dependencies
+        run: |
+          mk-build-deps --install --remove --tool 'apt-get -y --no-install-recommends' debian/control
+
+      - name: Build Debian packages
+        run: |
+          dpkg-buildpackage -b -us -uc -j"$(nproc)"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: libfprint-cs9711-amd64
+          path: ../*.deb
+          if-no-files-found: error
+          retention-days: 30
