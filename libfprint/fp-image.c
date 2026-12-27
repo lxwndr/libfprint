@@ -528,7 +528,7 @@ fp_image_get_minutiae (FpImage *self)
  * Extracts SIGFM keypoints and descriptors from an image asynchronously.
  */
 void
-fp_image_extract_sigfm_info (FpImage            *self,
+fpi_image_extract_sigfm_info (FpImage            *self,
                              GCancellable       *cancellable,
                              GAsyncReadyCallback callback,
                              gpointer            user_data)
@@ -540,7 +540,7 @@ fp_image_extract_sigfm_info (FpImage            *self,
   g_return_if_fail (callback != NULL);
 
   task = g_task_new (self, cancellable, fp_image_sigfm_extract_cb, user_data);
-  g_task_set_source_tag (task, fp_image_extract_sigfm_info);
+  g_task_set_source_tag (task, fpi_image_extract_sigfm_info);
   data = g_new0 (ExtractSigfmData, 1);
   data->image = g_memdup2 (self->data, self->width * self->height);
   data->width = self->width;
@@ -606,7 +606,7 @@ fp_image_detect_minutiae_finish (FpImage      *self,
 
   g_return_val_if_fail (FP_IS_IMAGE (self), FALSE);
   g_return_val_if_fail (g_task_is_valid (result, self), FALSE);
-  if (g_task_get_source_tag (G_TASK (result)) == fp_image_extract_sigfm_info)
+  if (g_task_get_source_tag (G_TASK (result)) == fpi_image_extract_sigfm_info)
     return g_task_propagate_boolean (G_TASK (result), error);
 
   g_return_val_if_fail (g_task_get_source_tag (G_TASK (result)) ==
