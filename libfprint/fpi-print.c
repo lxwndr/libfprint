@@ -300,7 +300,7 @@ fpi_print_sigfm_match (FpPrint *template,
   for (guint i = 0; i < template->prints->len; i++)
     {
       SigfmImgInfo *enrolled = g_ptr_array_index (template->prints, i);
-      gint score = sigfm_match_score (against, enrolled);
+      gint score = sigfm_match_score (enrolled, against);
 
       if (score < 0)
         {
