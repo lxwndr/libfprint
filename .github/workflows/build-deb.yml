@@ -14,6 +14,8 @@ on:
   pull_request:
     branches:
       - cs9711-deepin
+  schedule:
+    - cron: '17 5 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -31,18 +33,24 @@ jobs:
       options: --user root
 
     steps:
+      - name: Check out CS9711 source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'cs9711-sigfm-backport' || github.ref }}
+          fetch-depth: 0
+
+      - name: Configure Git and update from Deepin
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git remote add deepin https://github.com/deepin-community/libfprint.git
+          git fetch --no-tags deepin master
+          git merge --no-edit deepin/master
+
       - name: Install build tools
         run: |
           apt update
           apt install -y --no-install-recommends \
             ca-certificates git build-essential devscripts equivs fakeroot dpkg-dev file
-
-      - name: Check out source
-        uses: actions/checkout@v6
-
-      - name: Configure Git safe directory
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install package build dependencies
         run: |
@@ -50,7 +58,7 @@ jobs:
             --tool 'apt-get -y --no-install-recommends' \
             debian/control
 
-      - name: Build Debian packages
+      - name: Build Debian package
         run: |
           dpkg-buildpackage -b -us -uc -j"$(nproc)"
 
