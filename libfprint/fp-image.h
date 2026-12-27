@@ -39,6 +39,11 @@ gdouble       fp_image_get_ppmm (FpImage *self);
 
 GPtrArray *   fp_image_get_minutiae (FpImage *self);
 
+void          fp_image_extract_sigfm_info (FpImage *self,
+                                            GCancellable *cancellable,
+                                            GAsyncReadyCallback callback,
+                                            gpointer user_data);
+
 void          fp_image_detect_minutiae (FpImage            *self,
                                         GCancellable       *cancellable,
                                         GAsyncReadyCallback callback,
