@@ -629,6 +629,32 @@ fp_print_equal (FpPrint *self, FpPrint *other)
 
       return TRUE;
     }
+  else if (self->type == FPI_PRINT_SIGFM)
+    {
+      guint i;
+
+      if (self->prints->len != other->prints->len)
+        return FALSE;
+
+      for (i = 0; i < self->prints->len; i++)
+        {
+          gint a_len = 0;
+          gint b_len = 0;
+          SigfmImgInfo *a_info = g_ptr_array_index (self->prints, i);
+          SigfmImgInfo *b_info = g_ptr_array_index (other->prints, i);
+          guchar *a = sigfm_serialize_binary (a_info, &a_len);
+          guchar *b = sigfm_serialize_binary (b_info, &b_len);
+          gboolean equal = a && b && a_len == b_len && memcmp (a, b, a_len) == 0;
+
+          free (a);
+          free (b);
+
+          if (!equal)
+            return FALSE;
+        }
+
+      return TRUE;
+    }
   else
     {
       g_assert_not_reached ();
