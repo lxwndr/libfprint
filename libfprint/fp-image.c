@@ -64,6 +64,7 @@ fp_image_finalize (GObject *object)
   g_clear_pointer (&self->data, g_free);
   g_clear_pointer (&self->binarized, g_free);
   g_clear_pointer (&self->minutiae, g_ptr_array_unref);
+  g_clear_pointer (&self->sigfm_info, sigfm_free_info);
 
   G_OBJECT_CLASS (fp_image_parent_class)->finalize (object);
 }
@@ -180,6 +181,74 @@ fp_image_detect_minutiae_free (DetectMinutiaeNbisData *data)
 }
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (DetectMinutiaeNbisData, fp_image_detect_minutiae_free)
+
+typedef struct
+{
+  GAsyncReadyCallback user_cb;
+  SigfmImgInfo       *sigfm_info;
+  guchar             *image;
+  gint                width;
+  gint                height;
+} ExtractSigfmData;
+
+static void
+fp_image_sigfm_extract_free (ExtractSigfmData *data)
+{
+  g_clear_pointer (&data->image, g_free);
+  g_clear_pointer (&data->sigfm_info, sigfm_free_info);
+  g_free (data);
+}
+
+static void
+fp_image_sigfm_extract_cb (GObject      *source_object,
+                           GAsyncResult *res,
+                           gpointer      user_data)
+{
+  GTask *task = G_TASK (res);
+  FpImage *image = FP_IMAGE (source_object);
+  ExtractSigfmData *data = g_task_get_task_data (task);
+
+  if (!g_task_had_error (task))
+    {
+      g_clear_pointer (&image->data, g_free);
+      image->data = g_steal_pointer (&data->image);
+      image->sigfm_info = g_steal_pointer (&data->sigfm_info);
+    }
+
+  if (data->user_cb)
+    data->user_cb (source_object, res, user_data);
+}
+
+static void
+fp_image_sigfm_extract_thread_func (GTask        *task,
+                                    gpointer      source_object,
+                                    gpointer      task_data,
+                                    GCancellable *cancellable)
+{
+  ExtractSigfmData *data = task_data;
+  g_autoptr(GTimer) timer = g_timer_new ();
+
+  data->sigfm_info = sigfm_extract (data->image, data->width, data->height);
+  g_timer_stop (timer);
+  fp_dbg ("SIGFM extraction completed in %f secs", g_timer_elapsed (timer, NULL));
+
+  if (!data->sigfm_info)
+    {
+      g_task_return_new_error (task, G_IO_ERROR, G_IO_ERROR_FAILED,
+                               "SIGFM extraction failed");
+      return;
+    }
+
+  if (sigfm_keypoints_count (data->sigfm_info) < 25)
+    {
+      g_task_return_new_error (task, G_IO_ERROR, G_IO_ERROR_FAILED,
+                               "Not enough keypoints found");
+      return;
+    }
+
+  g_task_return_boolean (task, TRUE);
+}
+
 
 
 static gboolean
@@ -448,6 +517,39 @@ fp_image_get_minutiae (FpImage *self)
   return self->minutiae;
 }
 
+
+/**
+ * fp_image_extract_sigfm_info:
+ * @self: A #FpImage
+ * @cancellable: a #GCancellable, or %NULL
+ * @callback: the function to call on completion
+ * @user_data: the data to pass to @callback
+ *
+ * Extracts SIGFM keypoints and descriptors from an image asynchronously.
+ */
+void
+fp_image_extract_sigfm_info (FpImage            *self,
+                             GCancellable       *cancellable,
+                             GAsyncReadyCallback callback,
+                             gpointer            user_data)
+{
+  g_autoptr(GTask) task = NULL;
+  ExtractSigfmData *data;
+
+  g_return_if_fail (FP_IS_IMAGE (self));
+  g_return_if_fail (callback != NULL);
+
+  task = g_task_new (self, cancellable, fp_image_sigfm_extract_cb, user_data);
+  g_task_set_source_tag (task, fp_image_extract_sigfm_info);
+  data = g_new0 (ExtractSigfmData, 1);
+  data->image = g_memdup2 (self->data, self->width * self->height);
+  data->width = self->width;
+  data->height = self->height;
+  data->user_cb = callback;
+  g_task_set_task_data (task, data, (GDestroyNotify) fp_image_sigfm_extract_free);
+  g_task_run_in_thread (g_steal_pointer (&task), fp_image_sigfm_extract_thread_func);
+}
+
 /**
  * fp_image_detect_minutiae:
  * @self: A #FpImage
@@ -504,6 +606,9 @@ fp_image_detect_minutiae_finish (FpImage      *self,
 
   g_return_val_if_fail (FP_IS_IMAGE (self), FALSE);
   g_return_val_if_fail (g_task_is_valid (result, self), FALSE);
+  if (g_task_get_source_tag (G_TASK (result)) == fp_image_extract_sigfm_info)
+    return g_task_propagate_boolean (G_TASK (result), error);
+
   g_return_val_if_fail (g_task_get_source_tag (G_TASK (result)) ==
                         fp_image_detect_minutiae, FALSE);
 
