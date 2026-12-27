@@ -22,6 +22,7 @@
 
 #include "fp-print-private.h"
 #include "sigfm/sigfm.h"
+#include <stdlib.h>
 #include "fpi-compat.h"
 #include "fpi-log.h"
 
@@ -718,7 +719,7 @@ fp_print_serialize (FpPrint *print,
     }
   else if (print->type == FPI_PRINT_SIGFM)
     {
-      to_free = g_ptr_array_new_with_free_func (g_free);
+      to_free = g_ptr_array_new_with_free_func (free);
       GVariantBuilder nested = G_VARIANT_BUILDER_INIT (G_VARIANT_TYPE ("(a(ay))"));
 
       g_variant_builder_open (&nested, G_VARIANT_TYPE ("a(ay)"));
