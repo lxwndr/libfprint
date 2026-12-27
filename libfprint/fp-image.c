@@ -519,7 +519,7 @@ fp_image_get_minutiae (FpImage *self)
 
 
 /**
- * fp_image_extract_sigfm_info:
+ * fpi_image_extract_sigfm_info:
  * @self: A #FpImage
  * @cancellable: a #GCancellable, or %NULL
  * @callback: the function to call on completion
