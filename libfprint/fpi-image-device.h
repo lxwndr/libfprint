@@ -21,6 +21,7 @@
 
 #include "fpi-device.h"
 #include "fp-image-device.h"
+#include "fpi-print.h"
 
 /**
  * FpiImageDeviceState:
