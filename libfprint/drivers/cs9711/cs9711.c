@@ -454,7 +454,7 @@ fpi_device_cs9711_class_init (FpDeviceCs9711Class *klass)
   dev_class->scan_type = FP_SCAN_TYPE_PRESS;
   dev_class->nr_enroll_stages = 15;
 
-  img_class->algorithm = FPI_PRINT_SIGFM;
+  img_class->algorithm = FPI_DEVICE_ALGO_SIGFM;
   img_class->img_open = dev_open;
   img_class->img_close = dev_close;
   img_class->activate = dev_activate;
