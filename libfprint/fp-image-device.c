@@ -198,9 +198,9 @@ fp_image_device_constructed (GObject *obj)
   if (cls->bz3_threshold > 0)
     priv->bz3_threshold = cls->bz3_threshold;
 
-  priv->algorithm = FPI_DEVICE_ALGO_NBIS;
+  priv->algorithm = FPI_PRINT_NBIS;
   if (cls->algorithm != 0)
-    priv->algorithm = cls->algorithm;
+    priv->algorithm = (FpiPrintType) cls->algorithm;
 
   G_OBJECT_CLASS (fp_image_device_parent_class)->constructed (obj);
 }
