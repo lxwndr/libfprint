@@ -33,6 +33,11 @@ jobs:
       options: --user root
 
     steps:
+      - name: Install Git before checkout
+        run: |
+          apt update
+          apt install -y --no-install-recommends git
+
       - name: Check out CS9711 source
         uses: actions/checkout@v6
         with:
@@ -50,7 +55,7 @@ jobs:
         run: |
           apt update
           apt install -y --no-install-recommends \
-            ca-certificates git build-essential devscripts equivs fakeroot dpkg-dev file
+            ca-certificates build-essential devscripts equivs fakeroot dpkg-dev file
 
       - name: Install package build dependencies
         run: |
