@@ -10,6 +10,11 @@
 #pragma once
 
 #include "opencv2/core/mat.hpp"
+#include <algorithm>
+#include <cstdlib>
+#include <iterator>
+#include <string>
+#include <utility>
 #include <array>
 #include <cstring>
 #include <stdexcept>
