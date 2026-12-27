@@ -15,6 +15,10 @@ on:
       - cs9711-deepin
   workflow_dispatch:
 
+concurrency:
+  group: libfprint-deb-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
