@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - cs9711-deepin
+      - cs9711-sigfm-backport
     paths:
       - '.github/workflows/build-deb.yml'
       - 'debian/**'
