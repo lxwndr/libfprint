@@ -23,6 +23,13 @@
 #include "fp-image.h"
 #include "sigfm/sigfm.h"
 
+void fpi_image_extract_sigfm_info (FpImage *self,
+                                      GCancellable *cancellable,
+                                      GAsyncReadyCallback callback,
+                                      gpointer user_data);
+
+
+
 /**
  * FpiImageFlags:
  * @FPI_IMAGE_V_FLIPPED: the image is vertically flipped
