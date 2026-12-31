@@ -76,17 +76,23 @@ jobs:
           test -n "$SOURCE_VERSION"
           echo "Deepin source package: $SOURCE_PACKAGE=$SOURCE_VERSION"
 
-          # Enable source indexes only for the already configured Deepin repositories.
-          found_sources=0
+          # Add source-package indexes for the same configured Deepin repositories.
+          SOURCE_LIST="/etc/apt/sources.list.d/deepin-source.list"
+          : > "$SOURCE_LIST"
+          for file in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
+            [ -f "$file" ] || continue
+            awk '/^[[:space:]]*deb[[:space:]]/ && $1 != "deb-src" { sub(/^[[:space:]]*deb[[:space:]]+/, "deb-src "); print }' "$file" >> "$SOURCE_LIST"
+          done
+
           for file in /etc/apt/sources.list.d/*.sources; do
             [ -f "$file" ] || continue
             if grep -q '^Types:' "$file"; then
-              sed -i '/^Types:/ { /deb-src/! s/\bdeb\b/deb deb-src/; }' "$file"
-              found_sources=1
+              sed -i '/^Types:/ { /deb-src/! s/Types: deb/Types: deb deb-src/; }' "$file"
             fi
           done
-          if [ "$found_sources" -eq 0 ]; then
-            echo "::error::Could not enable source indexes in the configured Deepin deb822 repository definitions."
+
+          if [ ! -s "$SOURCE_LIST" ] && ! grep -h '^Types:.*deb-src' /etc/apt/sources.list.d/*.sources 2>/dev/null | grep -q .; then
+            echo "::error::Could not enable Deepin source package indexes."
             exit 1
           fi
           apt update
