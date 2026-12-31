@@ -1,4 +1,4 @@
-name: Build libfprint for deepin 25
+name: Build libfprint for deepin 27
 
 on:
   push:
@@ -78,7 +78,7 @@ jobs:
       - name: Upload runtime package
         uses: actions/upload-artifact@v6
         with:
-          name: libfprint-cs9711-deepin25-amd64
+          name: libfprint-cs9711-deepin27-amd64
           path: artifacts/libfprint-2-2_*_amd64.deb
           if-no-files-found: error
           retention-days: 30
