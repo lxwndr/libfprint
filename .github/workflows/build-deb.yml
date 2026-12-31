@@ -118,10 +118,8 @@ jobs:
 
           OUR_VERSION="${DEEPIN_VERSION}+cs9711"
           cd "$BUILD_SOURCE"
-          DEBFULLNAME="GitHub Actions" \\
-          DEBEMAIL="41898282+github-actions[bot]@users.noreply.github.com" \\
-            dch --newversion "$OUR_VERSION" \\
-                --distribution crimson \\
+          DEBFULLNAME="GitHub Actions" DEBEMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
+            dch --newversion "$OUR_VERSION" --distribution crimson \
                 "Add Chipsailing CS9711 driver and SIGFM matcher, based on Deepin repository version $DEEPIN_VERSION."
 
           grep -m1 '^libfprint (' debian/changelog
