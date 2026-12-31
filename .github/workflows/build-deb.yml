@@ -33,6 +33,11 @@ jobs:
       options: --user root
 
     steps:
+      - name: Install Git before checkout
+        run: |
+          apt update
+          apt install -y --no-install-recommends git
+
       - name: Check out CS9711 source
         uses: actions/checkout@v6
         with:
