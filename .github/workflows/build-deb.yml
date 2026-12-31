@@ -3,7 +3,6 @@ name: Build libfprint for deepin 27
 on:
   push:
     branches:
-      - cs9711-deepin
       - cs9711-sigfm-backport
     paths:
       - '.github/workflows/build-deb.yml'
@@ -14,7 +13,7 @@ on:
       - 'meson.build'
   pull_request:
     branches:
-      - cs9711-deepin
+      - cs9711-sigfm-backport
   schedule:
     - cron: '0 10 * * *'
   workflow_dispatch:
