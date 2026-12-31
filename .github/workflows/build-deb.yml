@@ -46,6 +46,7 @@ jobs:
           fetch-depth: 0
 
       - name: Detect Deepin repository version and retrieve matching source
+        shell: bash
         env:
           PATCH_BASE: 174ba10c327f192e9f44846cf2dafce3df4327da
         run: |
