@@ -60,7 +60,7 @@ jobs:
 
           # Fetch the matching source history maintained by Deepin.
           git remote add deepin https://github.com/deepin-community/libfprint.git
-          git fetch --no-tags deepin master
+          git fetch --no-tags deepin master:refs/remotes/deepin/master
 
           # Find the Deepin source commit whose changelog declares this exact binary version.
           VERSION_PATTERN="${DEEPIN_VERSION//./\\.}"
