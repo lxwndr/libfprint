@@ -45,71 +45,104 @@ jobs:
           ref: ${{ github.event_name == 'schedule' && 'cs9711-sigfm-backport' || github.ref }}
           fetch-depth: 0
 
-      - name: Detect Deepin repository version and prepare source
+      - name: Detect Deepin repository version and retrieve matching source
         env:
           PATCH_BASE: 174ba10c327f192e9f44846cf2dafce3df4327da
         run: |
           set -euxo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-          # Read the candidate version from the configured Deepin Crimson APT repository.
+          # Select the exact binary version offered by the configured Deepin Crimson repository.
           DEEPIN_VERSION="$(apt-cache policy libfprint-2-2 | awk '/Candidate:/ {print $2}')"
           test -n "$DEEPIN_VERSION"
           test "$DEEPIN_VERSION" != "(none)"
           echo "Deepin repository version: $DEEPIN_VERSION"
 
-          # Fetch the matching source history maintained by Deepin.
-          git remote add deepin https://github.com/deepin-community/libfprint.git
-          git fetch --no-tags deepin master:refs/remotes/deepin/master
+          # Read the source package name/version from that exact binary package record.
+          PACKAGE_RECORD="$(apt-cache show "libfprint-2-2=$DEEPIN_VERSION" | awk 'BEGIN { RS=""; FS="\\n" } { for (i=1; i<=NF; i++) if ($i ~ /^Source:/) { sub(/^Source: /, "", $i); print $i; exit } }')"
+          if [ -n "$PACKAGE_RECORD" ]; then
+            SOURCE_PACKAGE="$(printf '%s\\n' "$PACKAGE_RECORD" | awk '{print $1}')"
+            SOURCE_VERSION="$(printf '%s\\n' "$PACKAGE_RECORD" | sed -n 's/^[^ ]* (\\([^)]*\\)).*/\\1/p')"
+          else
+            SOURCE_PACKAGE="libfprint"
+            SOURCE_VERSION="$DEEPIN_VERSION"
+          fi
+          test -n "$SOURCE_PACKAGE"
+          test -n "$SOURCE_VERSION"
+          echo "Deepin source package: $SOURCE_PACKAGE=$SOURCE_VERSION"
 
-          # Find the Deepin source commit whose changelog declares this exact binary version.
-          VERSION_PATTERN="${DEEPIN_VERSION//./\\.}"
-          DEEPIN_BASE="$(git log deepin/master --format='%H' -G "^libfprint \\($VERSION_PATTERN\\)" -- debian/changelog | head -n 1)"
-          if [ -z "$DEEPIN_BASE" ]; then
-            echo "::error::Could not find the Deepin source commit for libfprint version $DEEPIN_VERSION"
+          # Enable source indexes only for the already configured Deepin repositories.
+          found_sources=0
+          for file in /etc/apt/sources.list.d/*.sources; do
+            [ -f "$file" ] || continue
+            if grep -q '^Types:' "$file"; then
+              sed -i '/^Types:/ { /deb-src/! s/\\bdeb\\b/deb deb-src/; }' "$file"
+              found_sources=1
+            fi
+          done
+          if [ "$found_sources" -eq 0 ]; then
+            echo "::error::Could not enable source indexes in the configured Deepin deb822 repository definitions."
             exit 1
           fi
+          apt update
+          apt-get source "$SOURCE_PACKAGE=$SOURCE_VERSION"
 
-          # Preserve the fork changes, then apply them to the exact Deepin source revision.
+          SOURCE_DIR="$(find . -maxdepth 1 -type d -name "$SOURCE_PACKAGE-*" -print -quit)"
+          if [ -z "$SOURCE_DIR" ]; then
+            echo "::error::The Deepin source package was not downloaded and extracted."
+            exit 1
+          fi
+          BUILD_SOURCE="$GITHUB_WORKSPACE/.deepin-source"
+          mkdir -p "$BUILD_SOURCE"
+          cp -a "$SOURCE_DIR"/. "$BUILD_SOURCE"/
+
+          # Carry the fork's CS9711/SIGFM changes onto the exact source archive.
           git diff --binary "$PATCH_BASE" "$GITHUB_SHA" -- . ':!debian/changelog' ':!.github/workflows' > /tmp/cs9711-deepin.patch
           test -s /tmp/cs9711-deepin.patch
-          git reset --hard "$DEEPIN_BASE"
-          git apply --3way /tmp/cs9711-deepin.patch
+          git -C "$BUILD_SOURCE" init
+          git -C "$BUILD_SOURCE" add .
+          git -C "$BUILD_SOURCE" -c user.name="Deepin source" -c user.email="build@localhost" commit -m "Deepin source package $SOURCE_VERSION"
+          git -C "$BUILD_SOURCE" apply --check /tmp/cs9711-deepin.patch
+          git -C "$BUILD_SOURCE" apply /tmp/cs9711-deepin.patch
 
           OUR_VERSION="${DEEPIN_VERSION}+cs9711"
-          DEBFULLNAME="GitHub Actions" \
-          DEBEMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
-            dch --newversion "$OUR_VERSION" \
-                --distribution crimson \
+          cd "$BUILD_SOURCE"
+          DEBFULLNAME="GitHub Actions" \\
+          DEBEMAIL="41898282+github-actions[bot]@users.noreply.github.com" \\
+            dch --newversion "$OUR_VERSION" \\
+                --distribution crimson \\
                 "Add Chipsailing CS9711 driver and SIGFM matcher, based on Deepin repository version $DEEPIN_VERSION."
 
           grep -m1 '^libfprint (' debian/changelog
           git diff --check
           {
             echo "### Build source"
-            echo "- Deepin APT candidate: `$DEEPIN_VERSION`"
-            echo "- Deepin source commit: `$DEEPIN_BASE`"
+            echo "- Deepin APT binary version: `$DEEPIN_VERSION`"
+            echo "- Deepin source package: `$SOURCE_PACKAGE=$SOURCE_VERSION`"
             echo "- CS9711 package version: `$OUR_VERSION`"
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "BUILD_SOURCE=$BUILD_SOURCE" >> "$GITHUB_ENV"
 
       - name: Install package build dependencies
         run: |
+          cd "$BUILD_SOURCE"
           mk-build-deps --install --remove \
             --tool 'apt-get -y --no-install-recommends' \
             debian/control
 
       - name: Build Deepin package
         run: |
+          cd "$BUILD_SOURCE"
           dpkg-buildpackage -b -us -uc -j"$(nproc)"
 
       - name: Keep only the runtime package
         run: |
           set -eu
           mkdir -p artifacts
-          package=$(find .. -maxdepth 1 -type f -name 'libfprint-2-2_*_amd64.deb' -print -quit)
+          package=$(find "$BUILD_SOURCE/.." -maxdepth 1 -type f -name 'libfprint-2-2_*_amd64.deb' -print -quit)
           test -n "$package"
           cp "$package" artifacts/
-          find .. -maxdepth 1 -type f -name '*.deb' ! -name "$(basename "$package")" -delete
+          find "$BUILD_SOURCE/.." -maxdepth 1 -type f -name '*.deb' ! -name "$(basename "$package")" -delete
           test "$(find artifacts -maxdepth 1 -type f -name '*.deb' | wc -l)" -eq 1
           dpkg-deb --info "artifacts/$(basename "$package")"
           dpkg-deb --contents "artifacts/$(basename "$package")"
