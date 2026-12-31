@@ -59,10 +59,14 @@ jobs:
           echo "Deepin repository version: $DEEPIN_VERSION"
 
           # Read the source package name/version from that exact binary package record.
-          PACKAGE_RECORD="$(apt-cache show "libfprint-2-2=$DEEPIN_VERSION" | awk 'BEGIN { RS=""; FS="\\n" } { for (i=1; i<=NF; i++) if ($i ~ /^Source:/) { sub(/^Source: /, "", $i); print $i; exit } }')"
-          if [ -n "$PACKAGE_RECORD" ]; then
-            SOURCE_PACKAGE="$(printf '%s\\n' "$PACKAGE_RECORD" | awk '{print $1}')"
-            SOURCE_VERSION="$(printf '%s\\n' "$PACKAGE_RECORD" | sed -n 's/^[^ ]* (\\([^)]*\\)).*/\\1/p')"
+          SOURCE_FIELD="$(apt-cache show "libfprint-2-2=$DEEPIN_VERSION" | sed -n 's/^Source: //p' | head -n 1)"
+          if [ -n "$SOURCE_FIELD" ]; then
+            SOURCE_PACKAGE="\${SOURCE_FIELD%% *}"
+            if [[ "$SOURCE_FIELD" =~ \\(([^()]*)\\) ]]; then
+              SOURCE_VERSION="\${BASH_REMATCH[1]}"
+            else
+              SOURCE_VERSION="$DEEPIN_VERSION"
+            fi
           else
             SOURCE_PACKAGE="libfprint"
             SOURCE_VERSION="$DEEPIN_VERSION"
@@ -76,7 +80,7 @@ jobs:
           for file in /etc/apt/sources.list.d/*.sources; do
             [ -f "$file" ] || continue
             if grep -q '^Types:' "$file"; then
-              sed -i '/^Types:/ { /deb-src/! s/\\bdeb\\b/deb deb-src/; }' "$file"
+              sed -i '/^Types:/ { /deb-src/! s/\bdeb\b/deb deb-src/; }' "$file"
               found_sources=1
             fi
           done
